@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Firestore holds ONLY the root `users` collection (/users/{userId}).
+// All operational data lives in the Realtime Database under /{env}/{superUserId}.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.env in ['Live', 'Test']
+        && request.resource.data.role in ['Owner', 'Manager', 'Cashier']
+        && request.resource.data.superUserId is string;
+
+      // Users may edit their display details but never re-target their tenant or role.
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.superUserId == resource.data.superUserId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid;
+
+      allow delete: if false;
+    }
+
+    // Deny everything else — no other Firestore data is permitted.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

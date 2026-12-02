@@ -1,0 +1,123 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!data.exists() || (newData.child('superUserId').val() === data.child('superUserId').val() && newData.child('role').val() === data.child('role').val()))",
+        ".validate": "newData.hasChildren(['uid', 'email', 'role', 'env', 'superUserId']) && newData.child('uid').val() === $uid && (newData.child('env').val() === 'Live' || newData.child('env').val() === 'Test')"
+      }
+    },
+
+    "$env": {
+      "$sid": {
+        ".read": "auth != null && ($env === 'Live' || $env === 'Test') && (auth.uid === $sid || data.child('permissions').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && ($env === 'Live' || $env === 'Test') && auth.uid === $sid",
+
+        "settings": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/settings').val() === true",
+          "aiFeaturesEnabled": {
+            ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/aiToggle').val() === true",
+            ".validate": "newData.isBoolean()"
+          },
+          "updatedAt": {
+            ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/aiToggle').val() === true"
+          },
+          "invoiceSeq": {
+            ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/pos').val() === true",
+            ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() + 1)"
+          },
+          "returnSeq": {
+            ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true",
+            ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() + 1)"
+          }
+        },
+
+        "watches": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && (root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/inventory').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/pos').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/creditors').val() === true)",
+          "$watchId": {
+            ".validate": "!newData.exists() || newData.hasChildren(['sku', 'barcode', 'brand', 'model', 'wholesalePrice', 'retailPrice', 'stock'])",
+            "stock": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "wholesalePrice": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "retailPrice": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "costPrice": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+          }
+        },
+
+        "invoices": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && (root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/pos').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true)",
+          "$invoiceId": {
+            ".validate": "newData.hasChildren(['invoiceNo', 'mode', 'items', 'grandTotal', 'paymentMethod', 'status', 'createdAt'])",
+            "grandTotal": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "cartDiscount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "mode": { ".validate": "newData.val() === 'RETAIL' || newData.val() === 'WHOLESALE'" },
+            "paymentMethod": { ".validate": "newData.val() === 'CASH' || newData.val() === 'CARD' || newData.val() === 'BANK_TRANSFER' || (newData.val() === 'CREDIT' && (auth.uid === $sid || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/creditBilling').val() === true))" },
+            "status": { ".validate": "newData.val() === 'COMPLETED' || newData.val() === 'PARTIAL_RETURN' || newData.val() === 'RETURNED'" }
+          }
+        },
+
+        "returns": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true",
+          "$returnId": {
+            ".validate": "newData.hasChildren(['originalInvoiceId', 'items', 'totalCreditNote', 'restockInventory', 'createdAt'])",
+            "totalCreditNote": { ".validate": "newData.isNumber() && newData.val() > 0" }
+          }
+        },
+
+        "debtors": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && (root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/debtors').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/pos').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true)",
+          "$debtorId": {
+            "balance": { ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= data.val() || newData.val() <= newData.parent().child('creditLimit').val() + 0.01)" },
+            "creditLimit": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+          }
+        },
+
+        "creditors": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/creditors').val() === true",
+          "$creditorId": {
+            "balance": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+          }
+        },
+
+        "ledgerTransactions": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && (root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/debtors').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/creditors').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/creditBilling').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/returns').val() === true)",
+          "$txId": {
+            ".validate": "newData.hasChildren(['partyType', 'partyId', 'type', 'amount', 'createdAt']) && newData.child('amount').isNumber() && newData.child('amount').val() >= 0 && (newData.child('partyType').val() === 'DEBTOR' || newData.child('partyType').val() === 'CREDITOR')"
+          }
+        },
+
+        "expenses": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/expenses').val() === true",
+          "$expenseId": {
+            ".validate": "!newData.exists() || (newData.hasChildren(['title', 'category', 'amount', 'date']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('title').isString() && newData.child('title').val().length >= 3)"
+          }
+        },
+
+        "stockAdjustments": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && (root.child($env).child($sid).child('permissions').child(auth.uid).child('actions/stockAdjust').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/inventory').val() === true || root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/creditors').val() === true)",
+          "$adjId": {
+            ".validate": "newData.hasChildren(['productId', 'delta', 'reason', 'note', 'createdAt'])"
+          }
+        },
+
+        "permissions": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/users').val() === true",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".validate": "!newData.exists() || newData.hasChildren(['userId', 'role', 'assignedCounter', 'active', 'modules', 'actions'])"
+          }
+        },
+
+        "joinRequests": {
+          ".write": "auth != null && root.child($env).child($sid).child('permissions').child(auth.uid).child('active').val() === true && root.child($env).child($sid).child('permissions').child(auth.uid).child('modules/users').val() === true",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
+            ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'email', 'role', 'requestedAt']) && newData.child('userId').val() === $uid)"
+          }
+        }
+      }
+    }
+  }
+}
